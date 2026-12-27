@@ -1,106 +1,30 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>A walking tour for you | Waymark</title>
-<meta property="og:title" content="A walking tour for you">
-<meta property="og:description" content="See the stops and the route, and open it in Waymark.">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waymark City Tours: Help and Privacy</title>
 <style>
-  :root { color-scheme: light dark; --paper: #f7f1e3; --ink: #1f2a44; --line: #1f2a4414; --accent: #b82d23; }
-  @media (prefers-color-scheme: dark) { :root { --paper: #171b26; --ink: #f1eadb; --line: #f1eadb14; --accent: #e0574b; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100svh; background: var(--paper); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, sans-serif; }
-  main { max-width: 34rem; margin: 0 auto; padding: 40px 20px 120px; }
-  h1 { font: 700 clamp(30px, 8vw, 42px)/1.1 ui-serif, Georgia, serif; margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
-  #note { margin: 0 0 24px; opacity: .72; }
-  svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 22px; margin-bottom: 24px; }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li a { display: flex; gap: 14px; align-items: center; min-height: 56px; padding: 8px 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
-  li b { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; display: grid; place-items: center; }
-  li span { font: 600 18px/1.3 ui-serif, Georgia, serif; overflow-wrap: anywhere; }
-  li small { display: block; font: 14px/1.4 -apple-system, system-ui, sans-serif; opacity: .7; }
-  footer { position: fixed; inset: auto 0 0; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); text-align: center; }
-  #open { display: block; max-width: 32rem; margin: 0 auto; background: #b82d23; color: #fff; padding: 15px 28px; border-radius: 99px; font-weight: 600; text-decoration: none; }
-  [hidden] { display: none !important; }
-</style>
-</head>
-<body>
-<main>
-  <h1 id="name">Someone made you a walking tour</h1>
-  <p id="note">Open it in Waymark to see every stop on the map.</p>
-  <svg id="sketch" viewBox="0 0 400 320" role="img" aria-label="Sketch of the route" hidden></svg>
-  <ol id="stops"></ol>
-</main>
-<footer id="bar" hidden><a id="open">Open in Waymark</a></footer>
-<script>
-  // The tour lives after the # so it never reaches a server, and nothing here loads from anywhere else.
-  const byId = id => document.getElementById(id);
-  const KINDS = { food: "Historic food", museum: "Museum", worship: "Sacred place", bridge: "Bridge", monument: "Monument", stage: "Theater", art: "Public art", park: "Park & square", palace: "Palace & civic",
-                  historic: "Historic site", architecture: "Architecture", landmark: "Landmark", rest: "Rest stop", battle: "Battle site", fort: "Fort", treaty: "Treaty site" };
-  const WAYS = { walk: "on foot", bike: "by bike", scooter: "by scooter" };
-
-  async function unpack(text) {
-    const bytes = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
-    const parts = []; let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 100000) throw new Error("too big");
-      parts.push(value);
-    }
-    return JSON.parse(await new Blob(parts).text());
-  }
-
-  // Links come from anyone, so check everything and only ever write plain text.
-  function check(tour) {
-    if (!tour || tour.v !== 1 || !Array.isArray(tour.s) || !tour.s.length || tour.s.length > 25) throw new Error("not a tour");
-    const stops = tour.s.map(s => ({ name: String(s.t).slice(0, 120), lat: Number(s.a), lon: Number(s.o), kind: Object.hasOwn(KINDS, s.c) ? KINDS[s.c] : "" }))
-      .filter(s => Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180);
-    if (!stops.length) throw new Error("no stops");
-    return { name: String(tour.n || "").slice(0, 80) || "A walking tour", stops, way: Object.hasOwn(WAYS, tour.m) ? WAYS[tour.m] : WAYS.walk };
-  }
-
-  function draw(stops) {
-    const make = (tag, set, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in set) e.setAttribute(k, set[k]); if (text) e.textContent = text; return e; };
-    const svg = byId("sketch"), squeeze = Math.cos(stops[0].lat * Math.PI / 180);
-    const xs = stops.map(s => s.lon * squeeze), ys = stops.map(s => -s.lat);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const scale = Math.min(320 / Math.max(x1 - x0, 1e-4), 240 / Math.max(y1 - y0, 1e-4));
-    const at = stops.map((_, i) => [200 + (xs[i] - (x0 + x1) / 2) * scale, 160 + (ys[i] - (y0 + y1) / 2) * scale]);
-    for (let x = 40; x < 400; x += 40) svg.append(make("path", { d: `M${x} 0V320`, stroke: "var(--line)" }));
-    for (let y = 40; y < 320; y += 40) svg.append(make("path", { d: `M0 ${y}H400`, stroke: "var(--line)" }));
-    svg.append(make("path", { d: "M" + at.map(p => p.map(n => n.toFixed(1)).join(" ")).join("L"), fill: "none", stroke: "var(--accent)", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": "1 9" }));
-    at.forEach(([x, y], i) => {
-      svg.append(make("circle", { cx: x, cy: y, r: 13, fill: "var(--ink)", stroke: "var(--paper)", "stroke-width": 2 }));
-      svg.append(make("text", { x, y: y + 4.5, "text-anchor": "middle", fill: "var(--paper)", "font-size": 13, "font-weight": 700 }, String(i + 1)));
-    });
-    svg.removeAttribute("hidden");
-  }
-
-  (async () => {
-    const match = location.hash.match(/^#d=([A-Za-z0-9_-]{1,12000})$/);
-    if (!match) { byId("note").textContent = "This link is missing its tour. Ask your friend to send it again."; return; }
-    byId("open").href = "waymark://tour?d=" + match[1];
-    byId("bar").hidden = false;
-    let tour;
-    try { tour = check(await unpack(match[1])); } catch { return; }   // the app may still open it
-    byId("name").textContent = tour.name;
-    byId("note").textContent = `${tour.stops.length} ${tour.stops.length === 1 ? "stop" : "stops"}, ${tour.way}. The dotted line shows the order, not the exact path.`;
-    draw(tour.stops);
-    tour.stops.forEach((s, i) => {
-      const row = document.createElement("li"), link = document.createElement("a"), number = document.createElement("b"), words = document.createElement("span");
-      link.href = `https://maps.apple.com/?ll=${s.lat},${s.lon}&q=${encodeURIComponent(s.name)}`;
-      link.rel = "noreferrer";
-      number.textContent = i + 1; words.textContent = s.name;
-      if (s.kind) { const kind = document.createElement("small"); kind.textContent = s.kind; words.append(kind); }
-      link.append(number, words); row.append(link); byId("stops").append(row);
-    });
-  })();
-</script>
-</body>
-</html>
+:root{color-scheme:light dark;--ink:#1d1d1f;--quiet:#5c5c5c;--bg:#fff;--red:#b82a22}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f2;--quiet:#b8b8b8;--bg:#161616;--red:#ff8a80}}
+body{margin:0 auto;max-width:640px;padding:40px 20px 64px;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,system-ui,sans-serif;overflow-wrap:break-word}
+h1,h2{font-family:ui-serif,Georgia,serif;line-height:1.2} h2{margin-top:48px} h3{margin:28px 0 4px;font-size:18px} p{margin:4px 0 14px} a{color:var(--red)} .quiet{color:var(--quiet)}
+</style></head><body>
+<h1>Waymark City Tours</h1>
+<p class="quiet">Self-guided city walks for iPhone, with a story at every stop.</p>
+<h2 id="support">Help</h2>
+<p>Questions, problems, or a mistake in a story? Email <a href="mailto:markushaaronov@gmail.com">markushaaronov@gmail.com</a>.</p>
+<h3>The app can't find me</h3><p>Open Settings, then Waymark, then Location, and choose While Using the App. You can also walk a tour with location off: tap I'm Here at each stop.</p>
+<h3>I can't hear the stories</h3><p>Turn up the volume while a story is playing. During a tour, tap the options button and check that Stories when you arrive is on.</p>
+<h3>A story or opening hour is wrong</h3><p>Stories come from Wikipedia and Wikivoyage, which volunteers write. Check opening hours before you go.</p>
+<h2 id="privacy">Privacy policy</h2>
+<p>Waymark has no accounts, no ads and no tracking. We don't have a server, and we never receive anything about you.</p>
+<h3>Your location.</h3>
+<p>Used on your phone to show what's nearby and guide you. While a tour is running it keeps working with the screen locked, and stops when the tour ends. You can use the app without it, and you can turn it off any time in Settings.</p>
+<h3>What leaves your phone.</h3>
+<p>To find places, stories and paths, the app asks Apple Maps, Wikipedia, Wikivoyage, Wikidata, Wikimedia Commons and an OpenStreetMap directions server (run by FOSSGIS in Germany) about an area or a route. Those questions include map coordinates, which can be where you are. Like any website, they see your internet address, and some keep a log of requests for a while. They don't get your name or anything that says it's you. Each has its own privacy policy: <a href="https://www.apple.com/legal/privacy/">Apple</a>, <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">Wikimedia</a>, <a href="https://www.fossgis.de/datenschutzerkl%C3%A4rung/">FOSSGIS</a>.</p>
+<h3>What stays on your phone.</h3>
+<p>Your tours, walks, notes and photos. They're part of your phone's own backup if you use one. Deleting the app deletes them. We hold nothing, so there is nothing for us to delete.</p>
+<h3>Camera and photos.</h3>
+<p>The camera is only for retaking an old picture. Photos you add stay on your phone unless you share them.</p>
+<h3>Children.</h3>
+<p>Waymark doesn't knowingly gather anything about children, or anyone else.</p>
+<h3>Questions about privacy</h3><p>Email <a href="mailto:markushaaronov@gmail.com">markushaaronov@gmail.com</a>.</p>
+</body></html>
