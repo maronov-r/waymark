@@ -1,3 +1,3 @@
-# Waymark tour page
+# Waymark City Tours
 
-Shows a walking tour someone shared from the Waymark app. The tour is inside the link itself, after the #, so it is never sent to a server.
+Help and privacy policy for the Waymark iPhone app.
